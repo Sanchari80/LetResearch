@@ -430,6 +430,12 @@ router.post('/:id/accesses', requireAuth, async (req, res) => {
     },
     { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
   ).lean();
+  await notify({
+    recipient: target._id,
+    actor: req.userId,
+    type: 'paper_access_granted',
+    paper: paper._id,
+  });
   res.status(201).json({
     access: {
       id: String(access._id),
@@ -449,6 +455,7 @@ router.patch('/:id/accesses/:accessId', requireAuth, async (req, res) => {
   if (!isValidId(req.params.accessId)) throw notFound('Access record not found.');
   const access = await PaperAccess.findOne({ _id: req.params.accessId, paper: paper._id });
   if (!access) throw notFound('Access record not found.');
+  const previousStatus = access.status;
   const update = {};
   if (req.body?.note !== undefined) update.note = cleanText(req.body.note, 1000);
   if (req.body?.status !== undefined) {
@@ -473,6 +480,24 @@ router.patch('/:id/accesses/:accessId', requireAuth, async (req, res) => {
   if (!Object.keys(update).length) throw badRequest('Add a note or change the access status.', 'EMPTY_UPDATE');
   Object.assign(access, update);
   await access.save();
+  if (previousStatus !== access.status) {
+    if (access.status === 'active') {
+      await notify({
+        recipient: access.user,
+        actor: req.userId,
+        type: 'paper_access_granted',
+        paper: paper._id,
+      });
+    } else {
+      await notify({
+        recipient: access.user,
+        actor: req.userId,
+        type: 'paper_access_revoked',
+        paper: paper._id,
+        snippet: previousStatus === 'pending_author' ? 'request_declined' : '',
+      });
+    }
+  }
   res.json({ ok: true });
 });
 

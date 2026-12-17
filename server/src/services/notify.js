@@ -92,6 +92,9 @@ export function notificationUrl(view) {
     case 'message_request_accepted':
       return view.conversationId ? `/chat/${view.conversationId}` : '/messages';
     case 'paper_download':
+    case 'paper_access_request':
+    case 'paper_access_granted':
+    case 'paper_access_revoked':
       return view.paper ? `/paper/${view.paper.id}` : '/papers';
     case 'post_like':
     case 'post_comment':

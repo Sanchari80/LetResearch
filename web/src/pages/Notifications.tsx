@@ -14,15 +14,16 @@ import type { AppNotification, Page } from '@/lib/types';
 import { useRealtime } from '@/store/realtime';
 import styles from './Notifications.module.css';
 
-type Category = 'all' | 'requests' | 'engagement' | 'downloads';
+type Category = 'all' | 'requests' | 'engagement' | 'downloads' | 'paper_access';
 type NotificationPage = Page<AppNotification> & { unreadByCategory: Record<string, number> };
 
-const CATEGORIES: Category[] = ['all', 'requests', 'engagement', 'downloads'];
+const CATEGORIES: Category[] = ['all', 'requests', 'engagement', 'downloads', 'paper_access'];
 const EMPTY: Record<Category, string> = {
   all: 'Requests, likes, comments and paper downloads will show up here.',
   requests: 'Connection and message requests will show up here.',
   engagement: 'Likes and comments on your posts will show up here.',
   downloads: 'You will be told here whenever someone downloads one of your papers.',
+  paper_access: 'Paid-paper purchase requests, approvals and revoked access will show up here.',
 };
 
 export default function NotificationsPage() {
@@ -76,6 +77,7 @@ export default function NotificationsPage() {
             { value: 'requests', label: 'Requests', dot: !!byCategory.requests },
             { value: 'engagement', label: 'Activity', dot: !!byCategory.engagement },
             { value: 'downloads', label: 'Downloads', dot: !!byCategory.downloads },
+            { value: 'paper_access', label: 'Paid papers', dot: !!byCategory.paper_access },
           ]}
         />
       </div>

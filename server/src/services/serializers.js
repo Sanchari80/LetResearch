@@ -281,6 +281,14 @@ const NOTIFICATION_TEXT = {
     n.snippet === 'link'
       ? `opened the link to your paper “${n.paper?.title || 'a paper'}”`
       : `downloaded your research paper “${n.paper?.title || 'a paper'}”`,
+  paper_access_request: (n) =>
+    `submitted a verified purchase for your paper “${n.paper?.title || 'a paper'}”. Confirm receipt to unlock access.`,
+  paper_access_granted: (n) =>
+    `confirmed payment and unlocked your access to “${n.paper?.title || 'a paper'}”.`,
+  paper_access_revoked: (n) =>
+    n.snippet === 'request_declined'
+      ? `did not approve your access request for “${n.paper?.title || 'a paper'}”. Contact the author if you have questions.`
+      : `revoked your access to “${n.paper?.title || 'a paper'}”.`,
   post_flagged: () => 'Your post is hidden while moderators review community reports.',
   post_removed: (n) =>
     `A moderator removed your post because it does not follow the academic content guidelines${n.snippet ? `: ${n.snippet}` : '.'}`,

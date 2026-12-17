@@ -11,6 +11,9 @@ export function notificationHref(n: AppNotification): string | null {
     case 'message_request_accepted':
       return n.conversationId ? `/chat/${n.conversationId}` : '/messages';
     case 'paper_download':
+    case 'paper_access_request':
+    case 'paper_access_granted':
+    case 'paper_access_revoked':
       return n.paper ? `/paper/${n.paper.id}` : '/papers';
     case 'post_like':
     case 'post_comment':

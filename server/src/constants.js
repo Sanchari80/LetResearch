@@ -77,6 +77,9 @@ export const NOTIFICATION_TYPES = [
   'post_mention',
   'comment_mention',
   'paper_download',
+  'paper_access_request',
+  'paper_access_granted',
+  'paper_access_revoked',
   'post_flagged',
   'post_removed',
   'post_restored',
@@ -95,10 +98,14 @@ export const NOTIFICATION_CATEGORY = {
   post_removed: 'engagement',
   post_restored: 'engagement',
   paper_download: 'downloads',
+  paper_access_request: 'paper_access',
+  paper_access_granted: 'paper_access',
+  paper_access_revoked: 'paper_access',
 };
 
 export const NOTIFICATION_TYPES_BY_CATEGORY = {
   requests: ['connection_request', 'connection_accepted', 'message_request', 'message_request_accepted'],
   engagement: ['post_like', 'post_comment', 'post_mention', 'comment_mention', 'post_flagged', 'post_removed', 'post_restored'],
   downloads: ['paper_download'],
+  paper_access: ['paper_access_request', 'paper_access_granted', 'paper_access_revoked'],
 };

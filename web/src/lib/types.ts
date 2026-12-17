@@ -216,7 +216,7 @@ export interface Conversation {
   createdAt: string;
 }
 
-export type NotificationCategory = 'requests' | 'engagement' | 'downloads';
+export type NotificationCategory = 'requests' | 'engagement' | 'downloads' | 'paper_access';
 
 export interface AppNotification {
   id: string;
@@ -230,6 +230,9 @@ export interface AppNotification {
     | 'post_mention'
     | 'comment_mention'
     | 'paper_download'
+    | 'paper_access_request'
+    | 'paper_access_granted'
+    | 'paper_access_revoked'
     | 'post_flagged'
     | 'post_removed'
     | 'post_restored';

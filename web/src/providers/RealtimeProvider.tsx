@@ -70,6 +70,15 @@ function handleNotificationSideEffects(n: AppNotification) {
         invalidate(keys.paperDownloads(n.paper.id));
       }
       break;
+    case 'paper_access_request':
+    case 'paper_access_granted':
+    case 'paper_access_revoked':
+      invalidate(keys.myPapers);
+      if (n.paper) {
+        invalidate(keys.paper(n.paper.id));
+        invalidate(keys.paperAccesses(n.paper.id));
+      }
+      break;
     case 'post_like':
     case 'post_comment':
     case 'post_mention':
