@@ -87,8 +87,10 @@ function hostOf(url) {
   }
 }
 
-export function paperSummary(paper, status) {
+export function paperSummary(paper, status, hasPaidAccess = false) {
   const isOwner = status === 'self';
+  const isPaid = paper.isPaid === true && paper.downloadAccess === 'paid';
+  const isListingActive = isPaid && paper.isListingActive === true;
   return {
     id: String(paper._id),
     ownerId: String(paper.owner?._id || paper.owner),
@@ -103,22 +105,30 @@ export function paperSummary(paper, status) {
     linkHost: paper.kind === 'link' ? hostOf(paper.link) : '',
     viewAccess: paper.viewAccess,
     downloadAccess: paper.downloadAccess,
-    pricing: paper.downloadAccess === 'paid' ? paperPricing() : null,
+    isPaid,
+    paperPrice: isPaid ? paper.paperPrice : null,
+    listingFeeAmount: isOwner && isPaid ? paper.listingFeeAmount : null,
+    isListingActive,
+    authorGumroadUrl: isListingActive ? paper.authorGumroadUrl : '',
+    manualUnlockEnabled: isOwner && isPaid ? paper.manualUnlockEnabled !== false : undefined,
+    hasPaidAccess: hasPaidAccess || isOwner,
+    pricing: isPaid ? paperPricing(paper.paperPrice) : null,
     showOnProfile: paper.showOnProfile,
     order: paper.order,
-    canDownload: canDownloadPaper(paper, status),
+    canDownload: canDownloadPaper(paper, status, hasPaidAccess),
     stats: isOwner ? paper.stats : undefined,
     createdAt: paper.createdAt,
   };
 }
 
-export function paperDetail(paper, status) {
+export function paperDetail(paper, status, hasPaidAccess = false) {
   return {
-    ...paperSummary(paper, status),
+    ...paperSummary(paper, status, hasPaidAccess),
     abstract: paper.abstract || '',
     doi: paper.doi || '',
     owner: userSummary(paper.owner),
     isOwner: status === 'self',
+    authorGumroadProductId: status === 'self' ? paper.authorGumroadProductId || '' : undefined,
     stats: status === 'self' ? paper.stats : { views: paper.stats?.views || 0, downloads: paper.stats?.downloads || 0 },
   };
 }
@@ -131,6 +141,7 @@ export function paperIndexForViewer(papers, status) {
   const rows = [];
   for (const paper of papers) {
     if (!paper.showOnProfile) continue;
+    if ((paper.isPaid || paper.downloadAccess === 'paid') && !paper.isListingActive && status !== 'self') continue;
     if (paper.viewAccess === 'private' && status !== 'self') continue;
     const index = rows.length + 1;
     if (canViewPaper(paper, status)) rows.push({ index, locked: false, ...paperSummary(paper, status) });
@@ -154,7 +165,9 @@ export function postView(post, { viewerId, connectedIds = new Set(), likedIds = 
         : 'none';
   let paper = null;
   if (post.paper && post.paper._id) {
-    paper = canViewPaper(post.paper, status)
+    paper =
+      canViewPaper(post.paper, status) &&
+      (!(post.paper.isPaid || post.paper.downloadAccess === 'paid') || post.paper.isListingActive)
       ? {
           locked: false,
           id: String(post.paper._id),
@@ -165,7 +178,7 @@ export function postView(post, { viewerId, connectedIds = new Set(), likedIds = 
           kind: post.paper.kind,
           canDownload: canDownloadPaper(post.paper, status),
           downloadAccess: post.paper.downloadAccess || 'everyone',
-          pricing: post.paper.downloadAccess === 'paid' ? paperPricing() : null,
+          pricing: post.paper.isPaid ? paperPricing(post.paper.paperPrice) : null,
         }
       : { locked: true, id: null };
   } else if (post.kind === 'paper') {

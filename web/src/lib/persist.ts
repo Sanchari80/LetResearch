@@ -9,7 +9,7 @@ import { createStore, del, get, set } from 'idb-keyval';
 /** How long saved content stays usable without opening the app. */
 export const CACHE_MAX_AGE = 3 * 24 * 60 * 60 * 1000;
 
-const NOT_SAVED = new Set(['search', 'moderation', 'paperDownloads', 'postMeta']);
+const NOT_SAVED = new Set(['search', 'moderation', 'paperDownloads', 'paperAccesses', 'postMeta']);
 
 const store = typeof indexedDB === 'undefined' ? null : createStore('letresearch', 'cache');
 

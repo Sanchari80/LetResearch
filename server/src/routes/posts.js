@@ -14,7 +14,7 @@ import { badRequest, cleanText, forbidden, HttpError, normalizeUrl, notFound, pa
 
 const router = Router();
 
-const PAPER_FIELDS = 'title venue year authors kind viewAccess downloadAccess owner';
+const PAPER_FIELDS = 'title venue year authors kind viewAccess downloadAccess owner isPaid isListingActive paperPrice';
 
 export const COMMUNITY_GUIDELINES = [
   'Share research: updates, publications, preprints, datasets, methods, events and academic questions.',

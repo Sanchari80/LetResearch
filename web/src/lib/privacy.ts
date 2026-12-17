@@ -17,7 +17,7 @@ export const DOWNLOAD_ACCESS_OPTIONS: { value: PaperDownloadAccess; label: strin
   { value: 'everyone', label: 'Everyone', description: 'Any signed-in researcher who can view it.' },
   { value: 'connections', label: 'Connections', description: 'Only your connections can download.' },
   { value: 'none', label: 'No one', description: 'Downloads are turned off.' },
-  { value: 'paid', label: 'Paid access', description: 'Title and abstract stay free; full-text checkout is coming soon.' },
+  { value: 'paid', label: 'Paid access', description: 'Readers pay the author through Gumroad and unlock with a license key.' },
 ];
 
 export function visibilityLabel(value: Visibility) {

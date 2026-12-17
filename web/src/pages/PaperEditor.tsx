@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { IconCircleAlert, IconDownload, IconEye, IconFileText, IconLink, IconTrash, IconUpload, IconX } from '@/components/icons';
+import { IconCircleAlert, IconDownload, IconEye, IconExternalLink, IconFileText, IconLink, IconTrash, IconUpload, IconX } from '@/components/icons';
 import { OptionList, VISIBILITY_ICON } from '@/components/privacy/PrivacyControls';
 import {
   Button,
@@ -25,7 +25,7 @@ import { usePageTitle, useShake } from '@/lib/hooks';
 import { goBack } from '@/lib/nav';
 import { PAPER_TYPES, pickDocument, toUpload } from '@/lib/pickers';
 import { DOWNLOAD_ACCESS_OPTIONS, VIEW_ACCESS_OPTIONS } from '@/lib/privacy';
-import { keys, usePaper, usePaperPricing } from '@/lib/queries';
+import { keys, usePaper } from '@/lib/queries';
 import type { PaperDownloadAccess, PaperViewAccess } from '@/lib/types';
 import { toast } from '@/store/toast';
 import { colors } from '@/theme';
@@ -41,7 +41,6 @@ export default function PaperEditorPage() {
   usePageTitle(editing ? 'Edit paper' : 'Add a paper');
   const queryClient = useQueryClient();
   const existing = usePaper(id);
-  const pricing = usePaperPricing();
   const [kind, setKind] = useState<'file' | 'link'>('file');
   const [file, setFile] = useState<UploadFile | null>(null);
   const [link, setLink] = useState('');
@@ -54,6 +53,11 @@ export default function PaperEditorPage() {
   const [keywords, setKeywords] = useState('');
   const [viewAccess, setViewAccess] = useState<PaperViewAccess>('public');
   const [downloadAccess, setDownloadAccess] = useState<PaperDownloadAccess>('everyone');
+  const [isPaid, setIsPaid] = useState(false);
+  const [paperPrice, setPaperPrice] = useState('');
+  const [authorGumroadUrl, setAuthorGumroadUrl] = useState('');
+  const [authorGumroadProductId, setAuthorGumroadProductId] = useState('');
+  const [listingLicenseKey, setListingLicenseKey] = useState('');
   const [showOnProfile, setShowOnProfile] = useState(true);
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -62,12 +66,21 @@ export default function PaperEditorPage() {
   const [dragging, setDragging] = useState(false);
   const { shakeRef, shake } = useShake<HTMLFormElement>();
 
-  const snapshot = JSON.stringify([kind, file?.uri, link, doi, title, authors, venue, year, abstract, keywords, viewAccess, downloadAccess, showOnProfile]);
+  const snapshot = JSON.stringify([
+    kind, file?.uri, link, doi, title, authors, venue, year, abstract, keywords,
+    viewAccess, downloadAccess, isPaid, paperPrice, authorGumroadUrl, authorGumroadProductId, listingLicenseKey, showOnProfile,
+  ]);
   const [initial, setInitial] = useState<string | null>(editing ? null : snapshot);
   const dirty = useMemo(() => initial !== null && snapshot !== initial, [snapshot, initial]);
   const { allowLeave } = useUnsavedChanges(dirty && !saving, 'This paper has not been saved.');
 
   const paper = existing.data?.paper;
+  const numericPaperPrice = Number(paperPrice);
+  const listingFee = Number.isFinite(numericPaperPrice) && numericPaperPrice > 0 ? Number((numericPaperPrice * 0.03).toFixed(2)) : 0;
+  const needsListingPayment =
+    isPaid && (!paper?.isListingActive || Number(paper.paperPrice) !== numericPaperPrice);
+  const listingCheckoutUrl = `https://sskarmakar.gumroad.com/l/Sktix?price=${listingFee.toFixed(2)}`;
+
   useEffect(() => {
     if (!paper || prefilled) return;
     setKind(paper.kind);
@@ -81,6 +94,10 @@ export default function PaperEditorPage() {
     setViewAccess(paper.viewAccess);
     setDownloadAccess(paper.downloadAccess);
     setShowOnProfile(paper.showOnProfile);
+    setIsPaid(paper.isPaid);
+    setPaperPrice(paper.paperPrice ? String(paper.paperPrice) : '');
+    setAuthorGumroadUrl(paper.authorGumroadUrl || '');
+    setAuthorGumroadProductId(paper.authorGumroadProductId || '');
     setPrefilled(true);
     setInitial(
       JSON.stringify([
@@ -96,6 +113,11 @@ export default function PaperEditorPage() {
         paper.keywords.join(', '),
         paper.viewAccess,
         paper.downloadAccess,
+        paper.isPaid,
+        paper.paperPrice ? String(paper.paperPrice) : '',
+        paper.authorGumroadUrl || '',
+        paper.authorGumroadProductId || '',
+        '',
         paper.showOnProfile,
       ]),
     );
@@ -138,11 +160,21 @@ export default function PaperEditorPage() {
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
     if (saving) return;
-    if (downloadAccess === 'paid' && !pricing.data) return fail('Could not load paid-paper pricing. Check your connection and try again.');
     if (title.trim().length < 3) return fail('Enter the paper title.');
     if (!editing && kind === 'file' && !file) return fail('Attach the paper as a PDF or Word file.');
     if (kind === 'link' && !link.trim() && !doi.trim() && !editing) return fail('Add a DOI, arXiv or journal link.');
     if (year && (!/^\d{4}$/.test(year) || Number(year) < 1900)) return fail('Enter a four-digit year.');
+    if (isPaid) {
+      if (!Number.isFinite(numericPaperPrice) || numericPaperPrice < 0.01) return fail('Enter a valid paper price.');
+      if (Math.round(numericPaperPrice * 100) / 100 !== numericPaperPrice) return fail('Paper prices can have at most two decimal places.');
+      if (listingFee < 0.01) return fail('Choose a price that results in a listing fee of at least $0.01.');
+      if (!authorGumroadUrl.trim() || !authorGumroadProductId.trim()) {
+        return fail('Add your Gumroad product URL and Product ID before enabling paid access.');
+      }
+      if (needsListingPayment && !listingLicenseKey.trim()) {
+        return fail('Pay the 3% listing fee and enter its Gumroad license key to activate paid access.');
+      }
+    }
     setError(null);
     setSaving(true);
     setProgress(0);
@@ -156,6 +188,11 @@ export default function PaperEditorPage() {
       doi: doi.trim(),
       viewAccess,
       downloadAccess,
+      isPaid: String(isPaid),
+      paperPrice: isPaid ? String(numericPaperPrice) : '',
+      authorGumroadUrl: isPaid ? authorGumroadUrl.trim() : '',
+      authorGumroadProductId: isPaid ? authorGumroadProductId.trim() : '',
+      listingLicenseKey: isPaid ? listingLicenseKey.trim() : '',
       showOnProfile: String(showOnProfile),
     };
     if (kind === 'link' && link.trim()) fields.link = link.trim();
@@ -169,6 +206,7 @@ export default function PaperEditorPage() {
         await api('/api/papers', { method: 'POST', body: { ...fields, kind } });
       }
       feedback.success();
+      setListingLicenseKey('');
       toast.success(
         editing ? 'Paper updated' : 'Paper added',
         showOnProfile ? 'It appears in your profile paper index.' : 'It is hidden from your profile index.',
@@ -236,6 +274,7 @@ export default function PaperEditorPage() {
             onChange={(next) => {
               setKind(next);
               if (next === 'link' && downloadAccess === 'paid') setDownloadAccess('everyone');
+              if (next === 'link') setIsPaid(false);
             }}
             options={[
               { value: 'file', label: 'Upload a file' },
@@ -370,31 +409,82 @@ export default function PaperEditorPage() {
             <IconDownload size={18} color={colors.inkSoft} aria-hidden />
             Who can {kind === 'link' ? 'open the link' : 'download it'}
           </h2>
-          <OptionList
-            label={`Who can ${kind === 'link' ? 'open the link' : 'download it'}`}
-            options={
-              kind === 'file'
-                ? DOWNLOAD_ACCESS_OPTIONS
-                : DOWNLOAD_ACCESS_OPTIONS.filter((option) => option.value !== 'paid')
-            }
-            value={downloadAccess}
-            onSelect={(v) => {
-              feedback.toggle();
-              setDownloadAccess(v);
-            }}
-          />
-          {downloadAccess === 'paid' ? (
-            <InlineNotice tone="warning" icon={IconCircleAlert}>
-              {pricing.data
-                ? `Fixed price: $${pricing.data.amount.toFixed(2)} USD. Platform fee: $${pricing.data.platformFee.toFixed(2)} (${pricing.data.platformFeePercent}%). Your share: $${pricing.data.researcherAmount.toFixed(2)}. Readers can preview the title and abstract; payment checkout is not connected yet.`
-                : pricing.isError
-                  ? 'Paid-paper pricing could not be loaded. Retry before saving this access setting.'
-                  : 'Loading the fixed price and revenue split…'}
-            </InlineNotice>
+          {kind === 'file' ? (
+            <Segmented
+              label="Full-paper access"
+              value={isPaid ? 'paid' : 'free'}
+              onChange={(value) => {
+                const nextIsPaid = value === 'paid';
+                setIsPaid(nextIsPaid);
+                setDownloadAccess(nextIsPaid ? 'paid' : 'everyone');
+                feedback.toggle();
+              }}
+              options={[
+                { value: 'free', label: 'Free' },
+                { value: 'paid', label: 'Paid paper' },
+              ]}
+            />
+          ) : null}
+          {isPaid ? (
+              <div className="col gap-12">
+                <TextField
+                  label="Reader price (USD)"
+                  value={paperPrice}
+                  onChange={(value) => setPaperPrice(value.replace(/[^\d.]/g, ''))}
+                  placeholder="10.00"
+                  inputMode="decimal"
+                  hint={listingFee > 0 ? `Upfront listing fee (3%): $${listingFee.toFixed(2)} USD.` : 'Enter a price to calculate the 3% listing fee.'}
+                />
+                {listingFee >= 0.01 ? (
+                  <a className="text-link" href={listingCheckoutUrl} target="_blank" rel="noopener noreferrer">
+                    <IconExternalLink size={16} aria-hidden /> Pay 3% Listing Fee (${listingFee.toFixed(2)})
+                  </a>
+                ) : null}
+                <TextField
+                  label="Gumroad license key"
+                  type="password"
+                  value={listingLicenseKey}
+                  onChange={setListingLicenseKey}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  hint={paper?.isListingActive && !needsListingPayment ? 'Your listing fee is verified. A new key is required if you change the reader price.' : 'Paid access stays off until the fee is paid and this key is verified.'}
+                />
+                <TextField
+                  label="Your Gumroad product URL"
+                  type="url"
+                  value={authorGumroadUrl}
+                  onChange={setAuthorGumroadUrl}
+                  placeholder="https://author.gumroad.com/l/paper"
+                  autoCapitalize="none"
+                />
+                <TextField
+                  label="Your Gumroad Product ID"
+                  value={authorGumroadProductId}
+                  onChange={setAuthorGumroadProductId}
+                  autoCapitalize="none"
+                  hint="Readers buy the paper from your Gumroad page, then enter the license key Gumroad emails them to unlock the file here."
+                />
+                <InlineNotice tone={paper?.isListingActive ? 'success' : 'warning'} icon={IconCircleAlert}>
+                  {paper?.isListingActive && !needsListingPayment
+                    ? `Paid access is active. The 3% listing fee on this price is $${listingFee.toFixed(2)}.`
+                    : 'You must pay the 3% fee and verify the license key before this paper can be listed or sold.'}
+                </InlineNotice>
+              </div>
           ) : (
-            <p className="t-caption">You get a notification every time someone downloads your paper.</p>
-          )}
-        </Card>
+              <>
+                <OptionList
+                  label={`Who can ${kind === 'link' ? 'open the link' : 'download it'}`}
+                  options={DOWNLOAD_ACCESS_OPTIONS.filter((option) => option.value !== 'paid')}
+                  value={downloadAccess === 'paid' ? 'everyone' : downloadAccess}
+                  onSelect={(value) => {
+                    feedback.toggle();
+                    setDownloadAccess(value);
+                  }}
+                />
+                <p className="t-caption">You get a notification every time someone downloads your paper.</p>
+              </>
+            )}
+          </Card>
 
         <Card>
           <Toggle
@@ -417,7 +507,7 @@ export default function PaperEditorPage() {
           </div>
         ) : null}
         <Button
-          label={editing ? 'Save changes' : 'Add paper'}
+          label={isPaid && needsListingPayment ? 'Verify listing fee and publish' : editing ? 'Save changes' : 'Add paper'}
           type="submit"
           icon={kind === 'link' ? IconLink : IconUpload}
           size="lg"

@@ -1,3 +1,5 @@
+import { useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import {
   IconCopy,
@@ -12,17 +14,19 @@ import {
   IconUser,
 } from '@/components/icons';
 import { AccessBadge } from '@/components/privacy/PrivacyControls';
-import { Avatar, Button, Card, Chip, EmptyState, ErrorState, Skeleton } from '@/components/ui';
-import { copyToClipboard, downloadPaper } from '@/lib/actions';
-import { ApiError, errorMessage } from '@/lib/api';
+import { Avatar, Button, Card, Chip, EmptyState, ErrorState, Skeleton, TextField } from '@/components/ui';
+import { copyToClipboard, downloadPaper, openUrl } from '@/lib/actions';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { paperLink } from '@/lib/config';
 import { citation, fileKindLabel, fileSize, firstName, timeAgo } from '@/lib/format';
 import { usePageTitle } from '@/lib/hooks';
 import { downloadLabel, visibilityLabel } from '@/lib/privacy';
-import { usePaper, usePaperDownloads } from '@/lib/queries';
+import { keys, usePaper, usePaperAccesses, usePaperDownloads } from '@/lib/queries';
 import { stagger } from '@/lib/style';
-import type { UserSummary } from '@/lib/types';
+import type { PaperAccess, UserSummary } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
+import { feedback } from '@/lib/feedback';
+import { toast } from '@/store/toast';
 import { colors } from '@/theme';
 import styles from './PaperDetail.module.css';
 import { PublicBar } from './PublicBar';
@@ -69,9 +73,140 @@ function LockedPaper({ owner, message }: { owner?: UserSummary; message: string 
   );
 }
 
+function PaperAccessManagement({
+  paperId,
+  manualUnlockEnabled,
+  isAdmin,
+}: {
+  paperId: string;
+  manualUnlockEnabled: boolean;
+  isAdmin: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const query = usePaperAccesses(paperId);
+  const [target, setTarget] = useState('');
+  const [note, setNote] = useState('');
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const rows = query.data ?? [];
+  const canUnlock = manualUnlockEnabled || isAdmin;
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: keys.paperAccesses(paperId) });
+    void queryClient.invalidateQueries({ queryKey: keys.paper(paperId) });
+  };
+
+  const manuallyUnlock = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || !target.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/api/papers/${paperId}/accesses`, {
+        method: 'POST',
+        body: { email: target.includes('@') ? target.trim() : undefined, userId: target.includes('@') ? undefined : target.trim(), note },
+      });
+      setTarget('');
+      setNote('');
+      feedback.success();
+      toast.success('Paper access granted');
+      refresh();
+    } catch (e) {
+      setError(errorMessage(e));
+      feedback.error();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateAccess = async (access: PaperAccess, body: { note?: string; status?: PaperAccess['status'] }) => {
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/api/papers/${paperId}/accesses/${access.id}`, { method: 'PATCH', body });
+      feedback.success();
+      toast.success(body.status ? `Access ${body.status}` : 'Access note updated');
+      refresh();
+    } catch (e) {
+      setError(errorMessage(e));
+      feedback.error();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card as="section" className="col gap-12">
+      <div className="col gap-4">
+        <h2 className="t-title">Paper access management</h2>
+        <p className="t-caption">Grant or revoke access and record refunds or other manual decisions.</p>
+      </div>
+      <form className="col gap-10" onSubmit={manuallyUnlock}>
+        <TextField
+          label="User email or LetResearch user ID"
+          value={target}
+          onChange={setTarget}
+          placeholder="reader@example.com"
+          autoCapitalize="none"
+        />
+        <TextField label="Note (optional)" value={note} onChange={setNote} placeholder="Payment confirmed; refund reference…" />
+        <Button
+          label="Manually Unlock for User"
+          type="submit"
+          disabled={!canUnlock || !target.trim()}
+          loading={busy}
+          variant="secondary"
+        />
+        {!canUnlock ? <p className="t-caption">Manual unlocks are disabled for this paper.</p> : null}
+      </form>
+      {query.isLoading ? <Skeleton height={40} /> : null}
+      {query.error ? <ErrorState message={errorMessage(query.error)} onRetry={() => query.refetch()} /> : null}
+      {!query.isLoading && !query.error && rows.length === 0 ? <p className="t-meta">No user access records yet.</p> : null}
+      {rows.map((access) => (
+        <div key={access.id} className="col gap-8" style={{ borderTop: '1px solid var(--hairline)', paddingTop: 12 }}>
+          <Link to={`/u/${access.user.username}`} className={`${styles.downloadRow} press`}>
+            <Avatar name={access.user.name} url={access.user.avatarUrl} size={36} />
+            <span className="col grow">
+              <span className="t-strong">{access.user.name}</span>
+              <span className="t-caption">
+                {access.accessSource === 'gumroad_auto' ? 'Gumroad verified' : 'Manual author unlock'} · {access.status} · {timeAgo(access.unlockedAt)}
+              </span>
+            </span>
+          </Link>
+          <TextField
+            label="Access note / refund tracking"
+            value={notes[access.id] ?? access.note}
+            onChange={(value) => setNotes((current) => ({ ...current, [access.id]: value }))}
+            placeholder="Optional note"
+          />
+          <div className="row wrap gap-8">
+            <Button
+              label="Save note"
+              size="sm"
+              variant="secondary"
+              disabled={busy || (notes[access.id] ?? access.note) === access.note}
+              onClick={() => updateAccess(access, { note: notes[access.id] ?? access.note })}
+            />
+            <Button
+              label={access.status === 'active' ? 'Revoke access' : 'Restore access'}
+              size="sm"
+              variant={access.status === 'active' ? 'danger' : 'secondary'}
+              disabled={busy}
+              onClick={() => updateAccess(access, { status: access.status === 'active' ? 'revoked' : 'active' })}
+            />
+          </div>
+        </div>
+      ))}
+      {error ? <p className="t-caption" style={{ color: 'var(--danger)' }}>{error}</p> : null}
+    </Card>
+  );
+}
+
 export default function PaperDetailPage() {
   const { id = '' } = useParams();
-  const { status } = useAuth();
+  const { status, isAdmin } = useAuth();
+  const queryClient = useQueryClient();
   const query = usePaper(id);
   const signedIn = status === 'signedIn';
   const paper = query.data?.paper;
@@ -79,6 +214,28 @@ export default function PaperDetailPage() {
   const locked = error instanceof ApiError && error.code === 'PAPER_LOCKED';
   usePageTitle(paper?.title ?? 'Paper');
   const cite = paper ? citation(paper.venue, paper.year) : '';
+  const [licenseKey, setLicenseKey] = useState('');
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
+
+  const unlockPaper = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!licenseKey.trim() || unlocking) return;
+    setUnlocking(true);
+    setUnlockError('');
+    try {
+      await api('/api/gumroad/verify-license', { method: 'POST', body: { paperId: id, licenseKey: licenseKey.trim() } });
+      setLicenseKey('');
+      feedback.success();
+      toast.success('Paper unlocked', 'You can now download the full paper.');
+      await queryClient.invalidateQueries({ queryKey: keys.paper(id) });
+    } catch (e) {
+      setUnlockError(errorMessage(e));
+      feedback.error();
+    } finally {
+      setUnlocking(false);
+    }
+  };
 
   return (
     <>
@@ -150,16 +307,41 @@ export default function PaperDetailPage() {
                 />
               </div>
 
-              {paper.downloadAccess === 'paid' && !paper.isOwner ? (
+              {paper.isPaid && paper.isListingActive && !paper.isOwner ? (
                 <Card as="section" className={`col gap-8 ${styles.paidAccess}`}>
-                  <h2 className="t-title">
-                    Full paper · {paper.pricing ? `$${paper.pricing.amount.toFixed(2)} ${paper.pricing.currency}` : 'price unavailable'}
-                  </h2>
-                  <p className="t-meta">
-                    The title and abstract are free to read. The full paper will require paid access; checkout is not
-                    available yet.
-                  </p>
-                  <Button label="Paid access coming soon" icon={IconLock} disabled variant="secondary" />
+                  <h2 className="t-title">Full paper · ${paper.paperPrice?.toFixed(2) ?? '—'} USD</h2>
+                  {paper.hasPaidAccess ? (
+                    <p className="t-meta">Your purchase is verified. The full paper is unlocked.</p>
+                  ) : (
+                    <>
+                      <p className="t-meta">Buy directly from the author, then enter the Gumroad license key to unlock the full paper.</p>
+                      {paper.authorGumroadUrl ? (
+                        <Button label="Buy from author on Gumroad" icon={IconExternalLink} variant="secondary" onClick={() => openUrl(paper.authorGumroadUrl)} />
+                      ) : null}
+                      {signedIn ? (
+                        <form className="col gap-10" onSubmit={unlockPaper}>
+                          <TextField
+                            label="Gumroad license key"
+                            type="password"
+                            value={licenseKey}
+                            onChange={setLicenseKey}
+                            autoComplete="off"
+                            autoCapitalize="none"
+                          />
+                          {unlockError ? <p className="t-caption" style={{ color: 'var(--danger)' }}>{unlockError}</p> : null}
+                          <Button label="Unlock Paper" type="submit" icon={IconLock} loading={unlocking} disabled={!licenseKey.trim()} />
+                        </form>
+                      ) : (
+                        <Button label="Sign in to unlock" variant="secondary" to="/login" />
+                      )}
+                    </>
+                  )}
+                </Card>
+              ) : null}
+              {paper.isPaid && !paper.isListingActive && paper.isOwner ? (
+                <Card className="col gap-8">
+                  <h2 className="t-title">Paid listing is inactive</h2>
+                  <p className="t-meta">Pay and verify the 3% listing fee in Edit paper before readers can buy or unlock this paper.</p>
                 </Card>
               ) : null}
 
@@ -199,6 +381,13 @@ export default function PaperDetailPage() {
                 </div>
               </Card>
               {paper.isOwner ? <DownloadLog paperId={paper.id} /> : null}
+              {(paper.isOwner || isAdmin) && paper.isPaid && paper.isListingActive ? (
+                <PaperAccessManagement
+                  paperId={paper.id}
+                  manualUnlockEnabled={paper.manualUnlockEnabled !== false}
+                  isAdmin={isAdmin}
+                />
+              ) : null}
             </aside>
           </div>
         )}

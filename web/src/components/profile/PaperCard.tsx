@@ -54,7 +54,7 @@ export function PaperCard({ paper, index, signedIn }: { paper: PaperSummary; ind
             <IconLock size={14} color={colors.text2} aria-hidden />
             <span className="t-caption grow">
               {paper.downloadAccess === 'paid'
-                ? `Full paper · ${paper.pricing ? `$${paper.pricing.amount.toFixed(2)} ${paper.pricing.currency}` : 'price unavailable'}. Title and abstract are free; checkout is coming soon.`
+                ? `Full paper · ${paper.pricing ? `$${paper.pricing.amount.toFixed(2)} ${paper.pricing.currency}` : 'price unavailable'}. Unlock with a Gumroad license key on the paper page.`
                 : !signedIn
                 ? 'Sign in to download'
                 : paper.downloadAccess === 'none'

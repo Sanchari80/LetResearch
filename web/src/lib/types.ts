@@ -7,10 +7,6 @@ export type PaperDownloadAccess = 'everyone' | 'connections' | 'none' | 'paid';
 export interface PaperPricing {
   currency: 'USD';
   amount: number;
-  platformFeePercent: number;
-  platformFee: number;
-  researcherAmount: number;
-  checkoutEnabled: boolean;
 }
 
 export type ProfileField = 'qualification' | 'institution' | 'location' | 'bio' | 'interests';
@@ -88,6 +84,13 @@ export interface PaperSummary {
   linkHost: string;
   viewAccess: PaperViewAccess;
   downloadAccess: PaperDownloadAccess;
+  isPaid: boolean;
+  paperPrice: number | null;
+  listingFeeAmount: number | null;
+  isListingActive: boolean;
+  authorGumroadUrl: string;
+  manualUnlockEnabled?: boolean;
+  hasPaidAccess: boolean;
   pricing: PaperPricing | null;
   showOnProfile: boolean;
   order: number;
@@ -101,6 +104,17 @@ export interface PaperDetail extends PaperSummary {
   doi: string;
   owner: UserSummary;
   isOwner: boolean;
+  authorGumroadProductId?: string;
+}
+
+export interface PaperAccess {
+  id: string;
+  user: UserSummary;
+  accessSource: 'gumroad_auto' | 'manual_author';
+  status: 'active' | 'revoked';
+  note: string;
+  unlockedAt: string;
+  revokedAt: string | null;
 }
 
 export type PaperIndexRow =

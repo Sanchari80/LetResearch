@@ -11,6 +11,7 @@ import authRoutes from './routes/auth.js';
 import connectionRoutes from './routes/connections.js';
 import conversationRoutes from './routes/conversations.js';
 import fileRoutes from './routes/files.js';
+import gumroadRoutes from './routes/gumroad.js';
 import moderationRoutes from './routes/moderation.js';
 import notificationRoutes from './routes/notifications.js';
 import paperRoutes from './routes/papers.js';
@@ -68,6 +69,7 @@ export function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/papers', paperRoutes);
+  app.use('/api/gumroad', gumroadRoutes);
   app.use('/api/connections', connectionRoutes);
   app.use('/api/conversations', conversationRoutes);
   app.use('/api/posts', postRoutes);

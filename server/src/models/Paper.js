@@ -24,6 +24,14 @@ const paperSchema = new Schema(
     },
     viewAccess: { type: String, enum: PAPER_VIEW_ACCESS, default: 'public' },
     downloadAccess: { type: String, enum: PAPER_DOWNLOAD_ACCESS, default: 'everyone' },
+    isPaid: { type: Boolean, default: false },
+    paperPrice: { type: Number, min: 0.01, default: null },
+    listingFeeAmount: { type: Number, min: 0, default: null },
+    listingLicenseKeyHash: { type: String, default: null, select: false },
+    isListingActive: { type: Boolean, default: false },
+    authorGumroadUrl: { type: String, default: '' },
+    authorGumroadProductId: { type: String, default: '' },
+    manualUnlockEnabled: { type: Boolean, default: true },
     // The author decides which papers appear in their profile index and in which order.
     showOnProfile: { type: Boolean, default: true },
     order: { type: Number, default: 0 },
@@ -52,3 +60,38 @@ const paperDownloadSchema = new Schema(
 paperDownloadSchema.index({ paper: 1, user: 1, createdAt: -1 });
 
 export const PaperDownload = mongoose.model('PaperDownload', paperDownloadSchema);
+
+const paperAccessSchema = new Schema(
+  {
+    paper: { type: Schema.Types.ObjectId, ref: 'Paper', required: true },
+    user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    unlockMethod: { type: String, enum: ['gumroad_auto', 'manual_author'], required: true },
+    accessSource: { type: String, enum: ['gumroad_auto', 'manual_author'], required: true },
+    licenseKeyHash: { type: String, default: null, select: false },
+    unlockedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    note: { type: String, default: '', maxlength: 1000 },
+    unlockedAt: { type: Date, default: Date.now },
+    status: { type: String, enum: ['active', 'revoked'], default: 'active' },
+    revokedAt: { type: Date, default: null },
+    revokedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+  },
+  { timestamps: true },
+);
+
+paperAccessSchema.index({ paper: 1, user: 1 }, { unique: true });
+paperAccessSchema.index({ paper: 1, status: 1, unlockedAt: -1 });
+
+export const PaperAccess = mongoose.model('PaperAccess', paperAccessSchema);
+
+const usedLicenseKeySchema = new Schema(
+  {
+    keyHash: { type: String, required: true, unique: true, select: false },
+    purpose: { type: String, enum: ['listing_fee', 'reader_unlock'], required: true },
+    paper: { type: Schema.Types.ObjectId, ref: 'Paper', default: null },
+    status: { type: String, enum: ['pending', 'verified'], default: 'pending' },
+    verifiedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+
+export const UsedLicenseKey = mongoose.model('UsedLicenseKey', usedLicenseKeySchema);

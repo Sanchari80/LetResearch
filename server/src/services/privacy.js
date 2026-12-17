@@ -46,11 +46,11 @@ export function canViewPaper(paper, status) {
 }
 
 /** Downloads always need a signed-in account so the author can be told who downloaded. */
-export function canDownloadPaper(paper, status) {
+export function canDownloadPaper(paper, status, hasPaidAccess = false) {
   if (status === 'self') return true;
   if (status === 'anonymous') return false;
   if (!canViewPaper(paper, status)) return false;
-  if (paper.downloadAccess === 'paid') return false;
+  if (paper.downloadAccess === 'paid') return paper.isPaid === true && paper.isListingActive === true && hasPaidAccess;
   if (paper.downloadAccess === 'everyone') return true;
   if (paper.downloadAccess === 'connections') return status === 'connected';
   return false;
@@ -58,7 +58,11 @@ export function canDownloadPaper(paper, status) {
 
 /** Explains why a download is blocked, in plain language for the app. */
 export function downloadBlockReason(paper, status) {
-  if (paper.downloadAccess === 'paid') return 'The full paper is paid. Title and abstract are free; checkout is coming soon.';
+  if (paper.downloadAccess === 'paid') {
+    return paper.isListingActive
+      ? 'Unlock this paper with a Gumroad license key to download the full text.'
+      : 'The author has not activated paid access for this paper yet.';
+  }
   if (status === 'anonymous') return 'Sign in to download this paper.';
   if (paper.downloadAccess === 'none') return 'The author has turned off downloads for this paper.';
   if (paper.downloadAccess === 'connections') return 'Only connections can download this paper.';

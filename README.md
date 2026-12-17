@@ -59,8 +59,9 @@ LetResearch/
 **Research papers**
 - Upload PDF or Word files (up to 20 MB, or drag a file onto the upload area on a computer) or add a DOI / arXiv / journal link.
 - Per-paper **view access**: Public, Connections, Only me.
-- Per-paper **download access**: Everyone, Connections, No one, or Paid for uploaded files. Paid papers keep their title and abstract free; the full file stays locked until checkout is connected.
-- Paid access currently displays a fixed **$4.99 USD** price and a **20%** platform-fee split (**$1.00** platform / **$3.99** researcher). This is a preview only: no payment is collected and no buyer can unlock a file yet. The paper owner can still download their own upload.
+- Per-paper **download access**: Everyone, Connections, No one, or Paid for uploaded files.
+- To publish paid access, the author sets a reader price, pays a one-time listing fee equal to **3% of that price** through the platform's Gumroad checkout, and submits the license key for server-side verification. A paid listing cannot activate unless Gumroad confirms a non-refunded purchase covering the fee.
+- Readers pay the author directly through the author's Gumroad product, then enter its license key on the paper page to unlock the private file. Authors and admins can manually grant/revoke access and keep notes for refunds or other exceptions.
 - Downloads use short-lived signed links. The author is notified instantly – **"X downloaded your research paper"** – with a sound and vibration, and can see the full download history.
 
 **Academic feed with strict moderation**
@@ -262,8 +263,6 @@ PWABuilder wraps the deployed PWA in a real Android app (a Trusted Web Activity)
 | `CORS_ORIGIN` | no | Allowed web origins, comma separated, or `*` |
 | `ADMIN_EMAILS` | no | Emails that get moderator access (review reported posts) |
 | `REPORT_THRESHOLD` | no | Reports needed to hide a post (default 3) |
-| `PAPER_PRICE_USD` | no | Fixed displayed price for paid uploaded papers (default `4.99`; checkout is not enabled) |
-| `PAPER_PLATFORM_FEE_PERCENT` | no | Displayed platform share of a future paid-paper sale (default `20`) |
 | `ANTHROPIC_API_KEY` | no | Turns on AI review of post images |
 | `ANTHROPIC_MODEL` | no | Model for AI review (default `claude-haiku-5-5`) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | no | Your own notification keys (created automatically when empty) |
@@ -297,7 +296,7 @@ PWABuilder wraps the deployed PWA in a real Android app (a Trusted Web Activity)
                                └─ counts (live badges)
 ```
 
-**Download flow:** the app asks `POST /api/papers/:id/download` → the server checks the paper's download setting against the viewer's connection status → returns a 15-minute signed link → logs the download and sends "X downloaded your research paper" to the author: live over the WebSocket when LetResearch is on their screen, otherwise as a phone or computer notification.
+**Paper access flow:** the author's paper create/update request activates paid access only after Gumroad verifies the platform listing-fee purchase. Readers submit Gumroad license keys to `POST /api/gumroad/verify-license`; the server checks the author's product and purchase amount, stores only a hash to prevent key reuse, and records the unlock. A permitted download then returns a 15-minute signed link and is logged/notified as usual. Authors and admins can grant, revoke or annotate access through the paper access-management endpoints.
 
 **Message request flow:** a message to a non-connection creates a conversation with status `request`. It appears only in the recipient's *Message requests* tab (no typing indicator or read receipts are shared). Accepting – or replying – switches it to `active`, moving it to both inboxes. Connecting with someone also activates any pending request between you.
 
@@ -311,7 +310,8 @@ PWABuilder wraps the deployed PWA in a real Android app (a Trusted Web Activity)
 | --- | --- |
 | Auth | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/change-password` |
 | Profiles | `GET /api/users/:username`, `PATCH /api/users/me`, `PATCH /api/users/me/visibility`, `POST/DELETE /api/users/me/avatar`, `POST/DELETE /api/users/me/cover`, `GET /api/users/search`, `GET /api/users/suggestions`, `GET /api/users/:username/connections`, `GET /api/users/me/counts` |
-| Papers | `GET /api/papers/pricing`, `GET /api/papers/mine`, `POST /api/papers`, `GET/PATCH/DELETE /api/papers/:id`, `PUT /api/papers/order`, `POST /api/papers/:id/download`, `GET /api/papers/:id/downloads` |
+| Papers | `GET /api/papers/mine`, `POST /api/papers`, `GET/PATCH/DELETE /api/papers/:id`, `PUT /api/papers/order`, `POST /api/papers/:id/download`, `GET /api/papers/:id/downloads`, `GET/POST /api/papers/:id/accesses`, `PATCH /api/papers/:id/accesses/:accessId` |
+| Gumroad | `POST /api/gumroad/verify-license` |
 | Connections | `GET /api/connections`, `GET /api/connections/requests`, `POST /api/connections/request`, `POST /api/connections/:id/accept`, `POST /api/connections/:id/decline`, `DELETE /api/connections/:id` |
 | Messages | `GET /api/conversations?box=inbox\|requests`, `POST /api/conversations/open`, `GET /api/conversations/:id`, `GET/POST /api/conversations/:id/messages`, `POST /api/conversations/:id/read`, `POST /api/conversations/:id/accept`, `POST /api/conversations/:id/decline` |
 | Feed | `GET /api/posts/feed`, `GET /api/posts/user/:userId`, `POST /api/posts`, `GET/DELETE /api/posts/:id`, `POST /api/posts/:id/like`, `GET/POST /api/posts/:id/comments`, `DELETE /api/posts/:id/comments/:commentId`, `POST /api/posts/:id/report` |

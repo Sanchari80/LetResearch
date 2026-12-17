@@ -9,8 +9,8 @@ import type {
   Conversation,
   Message,
   Page,
+  PaperAccess,
   PaperDetail,
-  PaperPricing,
   PaperSummary,
   Post,
   ProfileResponse,
@@ -37,9 +37,9 @@ export const keys = {
   post: (id: string) => ['post', id] as const,
   comments: (postId: string) => ['comments', postId] as const,
   myPapers: ['papers', 'mine'] as const,
-  paperPricing: ['paperPricing'] as const,
   paper: (id: string) => ['paper', id] as const,
   paperDownloads: (id: string) => ['paperDownloads', id] as const,
+  paperAccesses: (id: string) => ['paperAccesses', id] as const,
   connections: ['connections'] as const,
   connectionRequests: ['connectionRequests'] as const,
   suggestions: (filter: string) => ['suggestions', filter] as const,
@@ -109,14 +109,6 @@ export function useMyPapers(enabled = true) {
   });
 }
 
-export function usePaperPricing() {
-  return useQuery({
-    queryKey: keys.paperPricing,
-    queryFn: () => api<{ pricing: PaperPricing }>('/api/papers/pricing').then((r) => r.pricing),
-    staleTime: 5 * 60 * 1000,
-  });
-}
-
 export function usePaper(id?: string) {
   return useQuery({
     queryKey: keys.paper(id ?? ''),
@@ -132,6 +124,14 @@ export function usePaperDownloads(id?: string, enabled = true) {
       api<{ total: number; results: { id: string; user: UserSummary; kind: string; at: string }[] }>(
         `/api/papers/${id}/downloads`,
       ),
+    enabled: !!id && enabled,
+  });
+}
+
+export function usePaperAccesses(id?: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.paperAccesses(id ?? ''),
+    queryFn: () => api<{ results: PaperAccess[] }>(`/api/papers/${id}/accesses`).then((r) => r.results),
     enabled: !!id && enabled,
   });
 }
