@@ -96,3 +96,9 @@ export async function hasPaperAccess(paperId, userId) {
   if (!userId) return false;
   return !!(await PaperAccess.exists({ paper: paperId, user: userId, status: 'active' }));
 }
+
+export async function getPaperAccessStatus(paperId, userId) {
+  if (!userId) return null;
+  const access = await PaperAccess.findOne({ paper: paperId, user: userId }).select('status').lean();
+  return access?.status || null;
+}

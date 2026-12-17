@@ -113,6 +113,7 @@ export function usePaper(id?: string) {
   return useQuery({
     queryKey: keys.paper(id ?? ''),
     queryFn: () => api<{ paper: PaperDetail; relation: string; downloadNote: string }>(`/api/papers/${id}`),
+    refetchInterval: (query) => (query.state.data?.paper.hasPendingAccess ? 10_000 : false),
     enabled: !!id,
   });
 }

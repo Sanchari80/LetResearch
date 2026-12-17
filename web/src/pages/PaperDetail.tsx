@@ -14,7 +14,7 @@ import {
   IconUser,
 } from '@/components/icons';
 import { AccessBadge } from '@/components/privacy/PrivacyControls';
-import { Avatar, Button, Card, Chip, EmptyState, ErrorState, Skeleton, TextField } from '@/components/ui';
+import { Avatar, Button, Card, Chip, confirm, EmptyState, ErrorState, Skeleton, TextField } from '@/components/ui';
 import { copyToClipboard, downloadPaper, openUrl } from '@/lib/actions';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { paperLink } from '@/lib/config';
@@ -100,6 +100,16 @@ function PaperAccessManagement({
   const manuallyUnlock = async (event: FormEvent) => {
     event.preventDefault();
     if (busy || !target.trim()) return;
+    if (note.trim().length < 3) {
+      setError('Enter the confirmed payment reference or reason before granting access.');
+      return;
+    }
+    const confirmed = await confirm({
+      title: 'Grant access after payment confirmation?',
+      message: 'Only unlock after confirming the payment reached your Gumroad balance or payout account. Add the payment reference above.',
+      confirmLabel: 'Confirm payment & grant access',
+    });
+    if (!confirmed) return;
     setBusy(true);
     setError('');
     try {
@@ -110,7 +120,7 @@ function PaperAccessManagement({
       setTarget('');
       setNote('');
       feedback.success();
-      toast.success('Paper access granted');
+      toast.success('Paper access granted', 'The payment reference was saved.');
       refresh();
     } catch (e) {
       setError(errorMessage(e));
@@ -121,12 +131,40 @@ function PaperAccessManagement({
   };
 
   const updateAccess = async (access: PaperAccess, body: { note?: string; status?: PaperAccess['status'] }) => {
+    if (body.status && body.status !== access.status) {
+      const reference = notes[access.id] ?? access.note;
+      if (reference.trim().length < 3 || reference === access.note) {
+        setError(
+          body.status === 'active'
+            ? 'Enter a new Gumroad payout or payment reference before unlocking.'
+            : 'Enter a new refund or revocation reason before removing access.',
+        );
+        return;
+      }
+      const approving = body.status === 'active';
+      const confirmed = await confirm(
+        approving
+          ? {
+              title: 'Confirm payment received?',
+              message: 'Unlock only after you have confirmed the payment reached your Gumroad balance or payout account. This confirmation is recorded.',
+              confirmLabel: 'Confirm payment & unlock',
+            }
+          : {
+              title: 'Revoke paper access?',
+              message: 'Confirm that the payment was refunded, reversed, or otherwise should no longer grant access. Record the reason above.',
+              confirmLabel: 'Revoke access',
+              destructive: true,
+            },
+      );
+      if (!confirmed) return;
+      body.note = reference;
+    }
     setBusy(true);
     setError('');
     try {
       await api(`/api/papers/${paperId}/accesses/${access.id}`, { method: 'PATCH', body });
       feedback.success();
-      toast.success(body.status ? `Access ${body.status}` : 'Access note updated');
+      toast.success(body.status === 'active' ? 'Payment confirmed; paper unlocked' : body.status ? `Access ${body.status}` : 'Access note updated');
       refresh();
     } catch (e) {
       setError(errorMessage(e));
@@ -140,7 +178,7 @@ function PaperAccessManagement({
     <Card as="section" className="col gap-12">
       <div className="col gap-4">
         <h2 className="t-title">Paper access management</h2>
-        <p className="t-caption">Grant or revoke access and record refunds or other manual decisions.</p>
+        <p className="t-caption">Gumroad-verified purchases wait here. Confirm the money reached your account before unlocking. Record a payment reference for the audit trail.</p>
       </div>
       <form className="col gap-10" onSubmit={manuallyUnlock}>
         <TextField
@@ -150,11 +188,11 @@ function PaperAccessManagement({
           placeholder="reader@example.com"
           autoCapitalize="none"
         />
-        <TextField label="Note (optional)" value={note} onChange={setNote} placeholder="Payment confirmed; refund reference…" />
+        <TextField label="Payment reference / confirmation note" value={note} onChange={setNote} placeholder="Gumroad sale ID or verified transfer reference" />
         <Button
           label="Manually Unlock for User"
           type="submit"
-          disabled={!canUnlock || !target.trim()}
+          disabled={!canUnlock || !target.trim() || note.trim().length < 3}
           loading={busy}
           variant="secondary"
         />
@@ -170,15 +208,24 @@ function PaperAccessManagement({
             <span className="col grow">
               <span className="t-strong">{access.user.name}</span>
               <span className="t-caption">
-                {access.accessSource === 'gumroad_auto' ? 'Gumroad verified' : 'Manual author unlock'} · {access.status} · {timeAgo(access.unlockedAt)}
+                {access.accessSource === 'gumroad_auto' ? 'Gumroad purchase verified' : 'Manual payment'} ·{' '}
+                {access.status === 'pending_author'
+                  ? `awaiting payment confirmation · ${timeAgo(access.requestedAt)}`
+                  : `${access.status} · ${timeAgo(access.unlockedAt ?? access.requestedAt)}`}
               </span>
             </span>
           </Link>
           <TextField
-            label="Access note / refund tracking"
+            label={
+              access.status === 'pending_author'
+                ? 'Payment receipt / payout reference'
+                : access.status === 'active'
+                  ? 'Access note / refund or revocation reason'
+                  : 'New payment reference to restore access'
+            }
             value={notes[access.id] ?? access.note}
             onChange={(value) => setNotes((current) => ({ ...current, [access.id]: value }))}
-            placeholder="Optional note"
+            placeholder="Payment reference, refund ID, or reason"
           />
           <div className="row wrap gap-8">
             <Button
@@ -189,12 +236,31 @@ function PaperAccessManagement({
               onClick={() => updateAccess(access, { note: notes[access.id] ?? access.note })}
             />
             <Button
-              label={access.status === 'active' ? 'Revoke access' : 'Restore access'}
+              label={
+                access.status === 'pending_author'
+                  ? 'Confirm payment received & unlock'
+                  : access.status === 'active'
+                    ? 'Revoke access'
+                    : 'Confirm payment & restore'
+              }
               size="sm"
-              variant={access.status === 'active' ? 'danger' : 'secondary'}
-              disabled={busy}
+              variant={access.status === 'active' ? 'danger' : 'primary'}
+              disabled={
+                busy ||
+                (notes[access.id] ?? access.note).trim().length < 3 ||
+                (notes[access.id] ?? access.note) === access.note
+              }
               onClick={() => updateAccess(access, { status: access.status === 'active' ? 'revoked' : 'active' })}
             />
+            {access.status === 'pending_author' ? (
+              <Button
+                label="Reject pending request"
+                size="sm"
+                variant="danger"
+                disabled={busy || (notes[access.id] ?? access.note).trim().length < 3 || (notes[access.id] ?? access.note) === access.note}
+                onClick={() => updateAccess(access, { status: 'revoked' })}
+              />
+            ) : null}
           </div>
         </div>
       ))}
@@ -227,7 +293,7 @@ export default function PaperDetailPage() {
       await api('/api/gumroad/verify-license', { method: 'POST', body: { paperId: id, licenseKey: licenseKey.trim() } });
       setLicenseKey('');
       feedback.success();
-      toast.success('Paper unlocked', 'You can now download the full paper.');
+      toast.success('Purchase verified', 'The author will unlock the paper after confirming payment receipt.');
       await queryClient.invalidateQueries({ queryKey: keys.paper(id) });
     } catch (e) {
       setUnlockError(errorMessage(e));
@@ -312,8 +378,13 @@ export default function PaperDetailPage() {
                   <h2 className="t-title">Full paper · ${paper.paperPrice?.toFixed(2) ?? '—'} USD</h2>
                   {paper.hasPaidAccess ? (
                     <p className="t-meta">Your purchase is verified. The full paper is unlocked.</p>
+                  ) : paper.hasPendingAccess ? (
+                    <p className="t-meta">Your Gumroad purchase was verified. The author must confirm the payment reached their account before the full paper unlocks. Please do not submit the same key again; contact the author if the status does not change.</p>
                   ) : (
                     <>
+                      {paper.hasRevokedAccess ? (
+                        <p className="t-meta">Your previous access was revoked. If you have made a new purchase, enter its new license key below; contact the author if you believe the revocation was a mistake.</p>
+                      ) : null}
                       <p className="t-meta">Buy directly from the author, then enter the Gumroad license key to unlock the full paper.</p>
                       {paper.authorGumroadUrl ? (
                         <Button label="Buy from author on Gumroad" icon={IconExternalLink} variant="secondary" onClick={() => openUrl(paper.authorGumroadUrl)} />

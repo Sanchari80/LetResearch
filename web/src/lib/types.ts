@@ -91,6 +91,8 @@ export interface PaperSummary {
   authorGumroadUrl: string;
   manualUnlockEnabled?: boolean;
   hasPaidAccess: boolean;
+  hasPendingAccess: boolean;
+  hasRevokedAccess: boolean;
   pricing: PaperPricing | null;
   showOnProfile: boolean;
   order: number;
@@ -111,9 +113,10 @@ export interface PaperAccess {
   id: string;
   user: UserSummary;
   accessSource: 'gumroad_auto' | 'manual_author';
-  status: 'active' | 'revoked';
+  status: 'pending_author' | 'active' | 'revoked';
   note: string;
-  unlockedAt: string;
+  requestedAt: string | null;
+  unlockedAt: string | null;
   revokedAt: string | null;
 }
 

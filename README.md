@@ -61,7 +61,7 @@ LetResearch/
 - Per-paper **view access**: Public, Connections, Only me.
 - Per-paper **download access**: Everyone, Connections, No one, or Paid for uploaded files.
 - To publish paid access, the author sets a reader price, pays a one-time listing fee equal to **3% of that price** through the platform's Gumroad checkout, and submits the license key for server-side verification. A paid listing cannot activate unless Gumroad confirms a non-refunded purchase covering the fee.
-- Readers pay the author directly through the author's Gumroad product, then enter its license key on the paper page to unlock the private file. Authors and admins can manually grant/revoke access and keep notes for refunds or other exceptions.
+- Readers pay the author directly through the author's Gumroad product, then enter its license key on the paper page. A valid purchase creates a pending access request; the author must confirm the funds reached their Gumroad balance/payout account before the file unlocks. Authors and admins can manually grant/revoke access with a required payment reference or refund reason.
 - Downloads use short-lived signed links. The author is notified instantly – **"X downloaded your research paper"** – with a sound and vibration, and can see the full download history.
 
 **Academic feed with strict moderation**
@@ -296,7 +296,7 @@ PWABuilder wraps the deployed PWA in a real Android app (a Trusted Web Activity)
                                └─ counts (live badges)
 ```
 
-**Paper access flow:** the author's paper create/update request activates paid access only after Gumroad verifies the platform listing-fee purchase. Readers submit Gumroad license keys to `POST /api/gumroad/verify-license`; the server checks the author's product and purchase amount, stores only a hash to prevent key reuse, and records the unlock. A permitted download then returns a 15-minute signed link and is logged/notified as usual. Authors and admins can grant, revoke or annotate access through the paper access-management endpoints.
+**Paper access flow:** the author's paper create/update request activates paid access only after Gumroad verifies the platform listing-fee purchase. Readers submit Gumroad license keys to `POST /api/gumroad/verify-license`; the server checks the author's product and purchase amount, stores only a hash to prevent key reuse, and records a pending request. The author confirms receipt in Gumroad and approves the request before download access is granted. A permitted download then returns a 15-minute signed link and is logged/notified as usual. Authors and admins can grant, revoke or annotate access through the paper access-management endpoints.
 
 **Message request flow:** a message to a non-connection creates a conversation with status `request`. It appears only in the recipient's *Message requests* tab (no typing indicator or read receipts are shared). Accepting – or replying – switches it to `active`, moving it to both inboxes. Connecting with someone also activates any pending request between you.
 

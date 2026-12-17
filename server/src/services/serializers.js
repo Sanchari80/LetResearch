@@ -87,7 +87,7 @@ function hostOf(url) {
   }
 }
 
-export function paperSummary(paper, status, hasPaidAccess = false) {
+export function paperSummary(paper, status, hasPaidAccess = false, hasPendingAccess = false, hasRevokedAccess = false) {
   const isOwner = status === 'self';
   const isPaid = paper.isPaid === true && paper.downloadAccess === 'paid';
   const isListingActive = isPaid && paper.isListingActive === true;
@@ -112,6 +112,8 @@ export function paperSummary(paper, status, hasPaidAccess = false) {
     authorGumroadUrl: isListingActive ? paper.authorGumroadUrl : '',
     manualUnlockEnabled: isOwner && isPaid ? paper.manualUnlockEnabled !== false : undefined,
     hasPaidAccess: hasPaidAccess || isOwner,
+    hasPendingAccess,
+    hasRevokedAccess,
     pricing: isPaid ? paperPricing(paper.paperPrice) : null,
     showOnProfile: paper.showOnProfile,
     order: paper.order,
@@ -121,9 +123,9 @@ export function paperSummary(paper, status, hasPaidAccess = false) {
   };
 }
 
-export function paperDetail(paper, status, hasPaidAccess = false) {
+export function paperDetail(paper, status, hasPaidAccess = false, hasPendingAccess = false, hasRevokedAccess = false) {
   return {
-    ...paperSummary(paper, status, hasPaidAccess),
+    ...paperSummary(paper, status, hasPaidAccess, hasPendingAccess, hasRevokedAccess),
     abstract: paper.abstract || '',
     doi: paper.doi || '',
     owner: userSummary(paper.owner),

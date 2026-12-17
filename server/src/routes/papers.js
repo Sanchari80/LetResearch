@@ -5,7 +5,7 @@ import { isAdmin, optionalAuth, requireAuth } from '../middleware/auth.js';
 import { uploadPaperFile } from '../middleware/upload.js';
 import { Notification, Paper, PaperAccess, PaperDownload, Post, User, UsedLicenseKey } from '../models/index.js';
 import { deleteFile, saveFile, signedFileUrl } from '../services/files.js';
-import { PLATFORM_GUMROAD_PRODUCT_ID, verifyGumroadLicense, hasPaperAccess } from '../services/gumroad.js';
+import { PLATFORM_GUMROAD_PRODUCT_ID, verifyGumroadLicense, getPaperAccessStatus, hasPaperAccess } from '../services/gumroad.js';
 import { notify, pushCounts } from '../services/notify.js';
 import { canDownloadPaper, canViewPaper, downloadBlockReason, getRelation } from '../services/privacy.js';
 import { paperDetail, paperSummary, SUMMARY_FIELDS, userSummary } from '../services/serializers.js';
@@ -230,10 +230,13 @@ router.get('/:id', optionalAuth, async (req, res) => {
       { owner: userSummary(paper.owner), viewAccess: paper.viewAccess },
     );
   }
-  const hasPaidAccess = status === 'self' || (await hasPaperAccess(paper._id, req.userId));
+  const accessStatus = await getPaperAccessStatus(paper._id, req.userId);
+  const hasPaidAccess = status === 'self' || accessStatus === 'active';
+  const hasPendingAccess = accessStatus === 'pending_author';
+  const hasRevokedAccess = accessStatus === 'revoked';
   if (status !== 'self') await Paper.updateOne({ _id: paper._id }, { $inc: { 'stats.views': 1 } });
   res.json({
-    paper: paperDetail(paper, status, hasPaidAccess),
+    paper: paperDetail(paper, status, hasPaidAccess, hasPendingAccess, hasRevokedAccess),
     relation: status,
     downloadNote: canDownloadPaper(paper, status, hasPaidAccess) ? '' : downloadBlockReason(paper, status),
   });
@@ -365,7 +368,7 @@ async function loadManagedPaper(id, user) {
 router.get('/:id/accesses', requireAuth, async (req, res) => {
   const paper = await loadManagedPaper(req.params.id, req.user);
   const rows = await PaperAccess.find({ paper: paper._id })
-    .sort({ unlockedAt: -1 })
+    .sort({ requestedAt: -1, unlockedAt: -1 })
     .limit(500)
     .populate('user', SUMMARY_FIELDS)
     .lean();
@@ -378,6 +381,7 @@ router.get('/:id/accesses', requireAuth, async (req, res) => {
         accessSource: row.accessSource,
         status: row.status,
         note: row.note || '',
+        requestedAt: row.requestedAt,
         unlockedAt: row.unlockedAt,
         revokedAt: row.revokedAt,
       })),
@@ -403,6 +407,9 @@ router.post('/:id/accesses', requireAuth, async (req, res) => {
   if (!target) throw notFound('No LetResearch user matches that email or ID.');
   if (String(target._id) === String(paper.owner)) throw badRequest('The paper author already has access.', 'AUTHOR_ACCESS');
   const note = cleanText(req.body?.note, 1000);
+  if (note.length < 3) {
+    throw badRequest('Add the payment or approval reference before granting access.', 'PAYMENT_REFERENCE_REQUIRED');
+  }
   const access = await PaperAccess.findOneAndUpdate(
     { paper: paper._id, user: target._id },
     {
@@ -411,6 +418,9 @@ router.post('/:id/accesses', requireAuth, async (req, res) => {
         accessSource: 'manual_author',
         licenseKeyHash: null,
         unlockedBy: req.userId,
+        approvedBy: req.userId,
+        approvedAt: new Date(),
+        requestedAt: new Date(),
         unlockedAt: new Date(),
         note,
         status: 'active',
@@ -427,6 +437,7 @@ router.post('/:id/accesses', requireAuth, async (req, res) => {
       accessSource: access.accessSource,
       status: access.status,
       note: access.note || '',
+      requestedAt: access.requestedAt,
       unlockedAt: access.unlockedAt,
       revokedAt: access.revokedAt,
     },
@@ -442,6 +453,19 @@ router.patch('/:id/accesses/:accessId', requireAuth, async (req, res) => {
   if (req.body?.note !== undefined) update.note = cleanText(req.body.note, 1000);
   if (req.body?.status !== undefined) {
     if (!['active', 'revoked'].includes(req.body.status)) throw badRequest('Choose active or revoked access.', 'INVALID_ACCESS_STATUS');
+    if (req.body.status !== access.status) {
+      const reference = cleanText(req.body?.note, 1000);
+      if (reference.length < 3) {
+        throw badRequest('Add a payment reference or revocation reason before changing access.', 'ACCESS_NOTE_REQUIRED');
+      }
+      update.note = reference;
+    }
+    if (req.body.status === 'active' && access.status !== 'active') {
+      update.unlockedAt = new Date();
+      update.unlockedBy = req.userId;
+      update.approvedAt = new Date();
+      update.approvedBy = req.userId;
+    }
     update.status = req.body.status;
     update.revokedAt = req.body.status === 'revoked' ? new Date() : null;
     update.revokedBy = req.body.status === 'revoked' ? req.userId : null;
