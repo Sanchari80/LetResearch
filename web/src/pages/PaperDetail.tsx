@@ -321,12 +321,13 @@ export default function PaperDetailPage() {
                       {signedIn ? (
                         <form className="col gap-10" onSubmit={unlockPaper}>
                           <TextField
-                            label="Gumroad license key"
+                            label="Reader purchase license key"
                             type="password"
                             value={licenseKey}
                             onChange={setLicenseKey}
                             autoComplete="off"
                             autoCapitalize="none"
+                            hint="Enter the key Gumroad emailed after you bought this paper from its author."
                           />
                           {unlockError ? <p className="t-caption" style={{ color: 'var(--danger)' }}>{unlockError}</p> : null}
                           <Button label="Unlock Paper" type="submit" icon={IconLock} loading={unlocking} disabled={!licenseKey.trim()} />

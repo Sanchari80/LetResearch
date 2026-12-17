@@ -441,13 +441,17 @@ export default function PaperEditorPage() {
                   </a>
                 ) : null}
                 <TextField
-                  label="Gumroad license key"
+                  label="Platform listing-fee license key"
                   type="password"
                   value={listingLicenseKey}
                   onChange={setListingLicenseKey}
                   autoComplete="off"
                   autoCapitalize="none"
-                  hint={paper?.isListingActive && !needsListingPayment ? 'Your listing fee is verified. A new key is required if you change the reader price.' : 'Paid access stays off until the fee is paid and this key is verified.'}
+                  hint={
+                    paper?.isListingActive && !needsListingPayment
+                      ? 'Your listing fee is verified. A new key is required if you change the reader price.'
+                      : 'Pay the fee above first, then enter the license key Gumroad emails for the Sktix product.'
+                  }
                 />
                 <TextField
                   label="Your Gumroad product URL"
